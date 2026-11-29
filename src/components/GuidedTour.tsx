@@ -1,10 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  Code2,
   CreditCard,
   Lock,
   ShieldCheck,
@@ -13,6 +12,7 @@ import {
   UserCheck,
   XCircle,
 } from "lucide-react";
+import { TourCoachmark, type CoachmarkStep } from "@/components/TourCoachmark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +21,9 @@ import { CLINIC_STORIES, COUNTRY_META } from "@/data/clinic-stories";
 import { evaluateCase, type CountryCode, type EvaluationResult } from "@/lib/veinclear-engine";
 
 interface GuidedTourProps {
-  onInspectResult: (result: EvaluationResult, rawText: string) => void;
+  guideActive: boolean;
+  onCloseGuide: () => void;
+  onSyncInspected: (result: EvaluationResult, rawText: string) => void;
   onOpenSandbox: () => void;
   onOpenMemo: () => void;
 }
@@ -36,9 +38,55 @@ const LEGACY_STEPS = [
   { id: 7, title: "Surgery slot locked & clean invoice ready", deleted: false, tag: "Kept (Outcome)" },
 ];
 
-export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: GuidedTourProps) {
+const COACHMARK_STEPS: CoachmarkStep[] = [
+  {
+    stepIndex: 0,
+    badge: "Try It | Step 1",
+    title: "Toggle the workflow switch above",
+    instruction:
+      "Click the highlighted Legacy vs. Redesigned switch to see how 4 manual coordinator and Finance handoffs disappear before we even touch AI.",
+    completedHint:
+      "Great! Notice how manual lookups, re-typing, and Finance pings vanish so staff focus only on real exceptions.",
+  },
+  {
+    stepIndex: 1,
+    badge: "Try It | Step 2",
+    title: "Test GDPR privacy across NHG's 5 markets",
+    instruction:
+      "Click another NHG country (like Dansk Venecenter or UK Vein Care) or toggle the GDPR Filter to watch CPR, BSN, and NHS IDs stay locked inside the clinic vault.",
+    completedHint:
+      "Verified: 0 personal identifiers are ever sent to an external AI model, while clinical ultrasound metrics stay usable.",
+  },
+  {
+    stepIndex: 2,
+    badge: "Try It | Step 3",
+    title: "See how plain code protects clinic margin",
+    instruction:
+      "Click the Netherlands (Bram) card to see how plain country rules catch a sub-threshold ultrasound (0.3s vs 0.5s legal minimum) BEFORE surgery, preventing a write-off.",
+    completedHint:
+      "Zero AI touches money or insurance rules: billing splits and legal thresholds stay 100% auditable in plain code.",
+  },
+  {
+    stepIndex: 3,
+    badge: "Try It | Step 4",
+    title: "Try breaking the system safely",
+    instruction:
+      "Click 'Test AI System Offline (503)' or 'Try Approving as Read-Only Guest' to verify that failures and unauthorized clicks never corrupt clinic bookings.",
+    completedHint:
+      "Tour complete! Next, open the Full Sandbox to edit custom notes, read the 1-Page Ops Memo, or click Under the Hood in the top bar.",
+  },
+];
+
+export function GuidedTour({
+  guideActive,
+  onCloseGuide,
+  onSyncInspected,
+  onOpenSandbox,
+  onOpenMemo,
+}: GuidedTourProps) {
   const [step, setStep] = useState(0);
   const [showRedesigned, setShowRedesigned] = useState(true);
+  const [interactedSteps, setInteractedSteps] = useState<Record<number, boolean>>({});
 
   // Scene 2 state
   const [privacyCountry, setPrivacyCountry] = useState<CountryCode>("NL");
@@ -51,8 +99,11 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
   const [stressTest, setStressTest] = useState<"apixaban" | "bupa" | "outage">("apixaban");
   const [roleResult, setRoleResult] = useState<{ role: string; allowed: boolean; message: string } | null>(null);
 
-  const privacyStory =
-    CLINIC_STORIES.find((s) => s.country === privacyCountry) || CLINIC_STORIES[0];
+  const markInteracted = (stepIdx: number) => {
+    setInteractedSteps((prev) => ({ ...prev, [stepIdx]: true }));
+  };
+
+  const privacyStory = CLINIC_STORIES.find((s) => s.country === privacyCountry) || CLINIC_STORIES[0];
   const privacyEval = evaluateCase(privacyStory.input);
 
   const billingStory = CLINIC_STORIES.find((s) => s.id === billingScenario) || CLINIC_STORIES[3];
@@ -69,8 +120,13 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
     faultMode: stressTest === "outage" ? "llm_503" : "none",
   });
 
-  const activeEval = step === 1 ? privacyEval : step === 2 ? billingEval : step === 3 ? stressEval : billingEval;
-  const activeRaw = step === 1 ? privacyStory.input.rawText : step === 2 ? billingStory.input.rawText : stressBase.input.rawText;
+  // Keep top-bar "Under the Hood" drawer synced with whichever scene the visitor is viewing
+  useEffect(() => {
+    if (step === 1) onSyncInspected(privacyEval, privacyStory.input.rawText);
+    else if (step === 2) onSyncInspected(billingEval, billingStory.input.rawText);
+    else if (step === 3) onSyncInspected(stressEval, stressBase.input.rawText);
+    else onSyncInspected(billingEval, billingStory.input.rawText);
+  }, [step, privacyCountry, billingScenario, stressTest]);
 
   const stepsMeta = [
     { num: 1, label: "Delete Manual Steps" },
@@ -79,10 +135,15 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
     { num: 4, label: "Human Safety Net" },
   ];
 
+  const highlightRing = (targetStep: number) =>
+    guideActive && step === targetStep && !interactedSteps[targetStep]
+      ? "ring-2 ring-primary ring-offset-2 ring-offset-card animate-pulse"
+      : "";
+
   return (
-    <div className="space-y-6">
-      {/* Progress Stepper */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-card p-4 shadow-sm">
+    <div className={`space-y-6 ${guideActive ? "pb-44 sm:pb-32" : ""}`}>
+      {/* Clean Progress Stepper (single Under the Hood button lives in top bar) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
           {stepsMeta.map((s, idx) => (
             <button
@@ -97,23 +158,16 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                   : "bg-muted text-muted-foreground hover:text-foreground"
               }`}
             >
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/10 text-[11px] font-bold">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/15 text-[11px] font-bold">
                 {s.num}
               </span>
               <span>{s.label}</span>
             </button>
           ))}
         </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onInspectResult(activeEval, activeRaw)}
-          className="self-start sm:self-auto"
-        >
-          <Code2 className="h-4 w-4" aria-hidden="true" />
-          Inspect Under the Hood
-        </Button>
+        <span className="text-xs font-medium text-muted-foreground">
+          Interactive Walkthrough | Click controls to test live
+        </span>
       </div>
 
       {/* SCENE 1: RETHINK THE PROCESS */}
@@ -127,14 +181,19 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                   Rethink the clinic workflow before adding AI
                 </CardTitle>
                 <CardDescription className="max-w-2xl">
-                  NHG already standardized minimally invasive vein surgery across 60+ clinics. The hidden bottleneck sits between the ultrasound scan and surgery booking, where 5 countries have 5 different insurance rules. Toggle below to see which manual handoffs disappear.
+                  NHG already standardized minimally invasive vein surgery across 60+ clinics. The hidden bottleneck sits between the ultrasound scan and surgery booking, where 5 countries have 5 different insurance rules. Toggle the switch to see which manual handoffs disappear.
                 </CardDescription>
               </div>
-              <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/60 px-4 py-2.5">
+              <div
+                className={`flex items-center gap-3 rounded-lg border border-border bg-muted/60 px-4 py-2.5 transition-all ${highlightRing(0)}`}
+              >
                 <span className="text-xs font-semibold text-muted-foreground">Legacy 7 Steps</span>
                 <Switch
                   checked={showRedesigned}
-                  onCheckedChange={setShowRedesigned}
+                  onCheckedChange={(val) => {
+                    setShowRedesigned(val);
+                    markInteracted(0);
+                  }}
                   aria-label="Toggle redesigned workflow"
                 />
                 <span className="text-xs font-bold text-primary">Redesigned Flow</span>
@@ -152,7 +211,9 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
               </div>
               <div className="rounded-lg border border-border bg-muted/40 p-4">
                 <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Time to Clear Booking</div>
-                <div className="mt-1 text-2xl font-bold text-primary">{showRedesigned ? "2 seconds" : "22 min + days wait"}</div>
+                <div className="mt-1 text-2xl font-bold text-primary">
+                  {showRedesigned ? "2 seconds" : "22 min + days wait"}
+                </div>
                 <div className="text-xs text-muted-foreground">
                   {showRedesigned ? "18+ admin minutes reclaimed per patient" : "Surgery slots sit unconfirmed"}
                 </div>
@@ -174,7 +235,7 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                     key={item.id}
                     className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-sm transition-all ${
                       crossedOut
-                        ? "border-dashed border-border bg-muted/30 text-muted-foreground line-through opacity-65"
+                        ? "border-dashed border-rose-300/60 dark:border-rose-900/80 bg-muted/40 text-muted-foreground"
                         : "border-border bg-card font-medium"
                     }`}
                   >
@@ -184,7 +245,7 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                       ) : (
                         <CheckCircle2 className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                       )}
-                      <span>{item.title}</span>
+                      <span className={crossedOut ? "line-through" : ""}>{item.title}</span>
                     </div>
                     <Badge variant={crossedOut ? "danger" : "success"}>{item.tag}</Badge>
                   </div>
@@ -209,11 +270,16 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                   Pick any of NHG&apos;s 5 countries below. Before any unstructured referral note is read by an AI model, a local privacy filter strips national IDs (BSN, CPR, NHS, Personnummer, Fødselsnummer), names, phones, and emails into a local vault.
                 </CardDescription>
               </div>
-              <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/60 px-4 py-2.5">
+              <div
+                className={`flex items-center gap-3 rounded-lg border border-border bg-muted/60 px-4 py-2.5 transition-all ${highlightRing(1)}`}
+              >
                 <span className="text-xs font-semibold text-muted-foreground">Raw Clinic Note</span>
                 <Switch
                   checked={privacyProtected}
-                  onCheckedChange={setPrivacyProtected}
+                  onCheckedChange={(val) => {
+                    setPrivacyProtected(val);
+                    markInteracted(1);
+                  }}
                   aria-label="Toggle local GDPR privacy filter"
                 />
                 <span className="text-xs font-bold text-primary">GDPR Filter On</span>
@@ -227,7 +293,10 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                   key={code}
                   variant={privacyCountry === code ? "default" : "outline"}
                   size="sm"
-                  onClick={() => setPrivacyCountry(code)}
+                  onClick={() => {
+                    setPrivacyCountry(code);
+                    markInteracted(1);
+                  }}
                 >
                   {COUNTRY_META[code].brand} ({code} {COUNTRY_META[code].idName})
                 </Button>
@@ -291,7 +360,10 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
             <div className="grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={() => setBillingScenario("dk-split")}
+                onClick={() => {
+                  setBillingScenario("dk-split");
+                  markInteracted(2);
+                }}
                 className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
                   billingScenario === "dk-split"
                     ? "border-primary bg-accent/60 ring-1 ring-primary"
@@ -310,11 +382,14 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
 
               <button
                 type="button"
-                onClick={() => setBillingScenario("nl-writeoff")}
+                onClick={() => {
+                  setBillingScenario("nl-writeoff");
+                  markInteracted(2);
+                }}
                 className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
                   billingScenario === "nl-writeoff"
                     ? "border-primary bg-accent/60 ring-1 ring-primary"
-                    : "border-border bg-card hover:bg-muted/40"
+                    : `border-border bg-card hover:bg-muted/40 ${highlightRing(2)}`
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -389,6 +464,7 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                 onClick={() => {
                   setStressTest("apixaban");
                   setRoleResult(null);
+                  markInteracted(3);
                 }}
               >
                 <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -399,6 +475,7 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                 onClick={() => {
                   setStressTest("bupa");
                   setRoleResult(null);
+                  markInteracted(3);
                 }}
               >
                 <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -406,9 +483,11 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
               </Button>
               <Button
                 variant={stressTest === "outage" ? "default" : "outline"}
+                className={highlightRing(3)}
                 onClick={() => {
                   setStressTest("outage");
                   setRoleResult(null);
+                  markInteracted(3);
                 }}
               >
                 <AlertTriangle className="h-4 w-4" aria-hidden="true" />
@@ -436,13 +515,14 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
-                    onClick={() =>
+                    onClick={() => {
                       setRoleResult({
                         role: "Vascular Clinician / Coordinator",
                         allowed: true,
                         message: "Approved and recorded in permanent clinic audit trail.",
-                      })
-                    }
+                      });
+                      markInteracted(3);
+                    }}
                   >
                     <UserCheck className="h-4 w-4" aria-hidden="true" />
                     Approve as Clinic Coordinator
@@ -450,13 +530,14 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() =>
+                    onClick={() => {
                       setRoleResult({
                         role: "Read-Only Viewer",
                         allowed: false,
                         message: "Access Blocked (HTTP 403): Unauthorized staff cannot override clinical or billing gates.",
-                      })
-                    }
+                      });
+                      markInteracted(3);
+                    }}
                   >
                     <XCircle className="h-4 w-4" aria-hidden="true" />
                     Try Approving as Read-Only Guest
@@ -512,6 +593,20 @@ export function GuidedTour({ onInspectResult, onOpenSandbox, onOpenMemo }: Guide
           </Button>
         )}
       </div>
+
+      {/* Floating Interactive Coachmark Popup */}
+      <TourCoachmark
+        visible={guideActive}
+        stepData={COACHMARK_STEPS[step]}
+        interacted={Boolean(interactedSteps[step])}
+        totalSteps={COACHMARK_STEPS.length}
+        onPrev={() => setStep((s) => Math.max(0, s - 1))}
+        onNext={() => {
+          if (step < 3) setStep((s) => s + 1);
+          else onOpenSandbox();
+        }}
+        onClose={onCloseGuide}
+      />
     </div>
   );
 }

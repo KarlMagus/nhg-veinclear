@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Activity, Code2, Compass, FileText, Sliders } from "lucide-react";
+import { Activity, Code2, Compass, FileText, HelpCircle, Sliders } from "lucide-react";
 import { ClinicSandbox } from "@/components/ClinicSandbox";
 import { ExecutiveMemo } from "@/components/ExecutiveMemo";
 import { GuidedTour } from "@/components/GuidedTour";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UnderTheHoodDrawer } from "@/components/UnderTheHoodDrawer";
+import { WelcomeModal } from "@/components/WelcomeModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,6 +14,8 @@ import { evaluateCase, type EvaluationResult } from "@/lib/veinclear-engine";
 
 export function App() {
   const [activeTab, setActiveTab] = useState("tour");
+  const [welcomeOpen, setWelcomeOpen] = useState(true);
+  const [guideActive, setGuideActive] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inspected, setInspected] = useState<{ result: EvaluationResult; rawText: string }>(() => ({
     result: evaluateCase(CLINIC_STORIES[0].input),
@@ -24,6 +27,10 @@ export function App() {
   const handleInspect = (result: EvaluationResult, rawText: string) => {
     setInspected({ result, rawText });
     setDrawerOpen(true);
+  };
+
+  const handleSyncInspected = (result: EvaluationResult, rawText: string) => {
+    setInspected({ result, rawText });
   };
 
   return (
@@ -47,6 +54,17 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setActiveTab("tour");
+                setWelcomeOpen(true);
+              }}
+            >
+              <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Start Guide</span>
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setDrawerOpen(true)}>
               <Code2 className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Under the Hood</span>
@@ -81,9 +99,17 @@ export function App() {
 
           <TabsContent value="tour">
             <GuidedTour
-              onInspectResult={handleInspect}
-              onOpenSandbox={() => setActiveTab("sandbox")}
-              onOpenMemo={() => setActiveTab("memo")}
+              guideActive={guideActive}
+              onCloseGuide={() => setGuideActive(false)}
+              onSyncInspected={handleSyncInspected}
+              onOpenSandbox={() => {
+                setGuideActive(false);
+                setActiveTab("sandbox");
+              }}
+              onOpenMemo={() => {
+                setGuideActive(false);
+                setActiveTab("memo");
+              }}
             />
           </TabsContent>
 
@@ -105,6 +131,20 @@ export function App() {
           <span>Session ref: {srcParam}</span>
         </div>
       </footer>
+
+      <WelcomeModal
+        open={welcomeOpen}
+        srcParam={srcParam}
+        onStartTour={() => {
+          setWelcomeOpen(false);
+          setActiveTab("tour");
+          setGuideActive(true);
+        }}
+        onSkip={() => {
+          setWelcomeOpen(false);
+          setGuideActive(false);
+        }}
+      />
 
       <UnderTheHoodDrawer
         open={drawerOpen}
