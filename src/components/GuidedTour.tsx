@@ -366,7 +366,7 @@ export function GuidedTour({
                 }}
                 className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
                   billingScenario === "dk-split"
-                    ? "border-primary bg-accent/60 ring-1 ring-primary"
+                    ? "border-2 border-primary bg-accent/60 shadow-sm"
                     : "border-border bg-card hover:bg-muted/40"
                 }`}
               >
@@ -388,7 +388,7 @@ export function GuidedTour({
                 }}
                 className={`rounded-xl border p-4 text-left transition-all cursor-pointer ${
                   billingScenario === "nl-writeoff"
-                    ? "border-primary bg-accent/60 ring-1 ring-primary"
+                    ? "border-2 border-primary bg-accent/60 shadow-sm"
                     : `border-border bg-card hover:bg-muted/40 ${highlightRing(2)}`
                 }`}
               >
