@@ -1,5 +1,8 @@
+import { resolveGatewayUrl } from "@/lib/gatewayConfig";
+
 export type CountryCode = "NL" | "DK" | "UK" | "SE" | "NO";
 export type FaultMode = "none" | "llm_503" | "low_confidence" | "hallucinated_quote";
+export type ProvenanceMode = "preset_cached" | "live_gemini" | "edge_cache" | "offline_fallback";
 export type ClearanceStatus =
   | "AUTO_CLEARED_INSURER"
   | "AUTO_CLEARED_SPLIT_BILLING"
@@ -67,6 +70,9 @@ export interface EvaluationResult {
   };
   stepsDeleted: number;
   minutesSaved: number;
+  provenance?: ProvenanceMode;
+  modelUsed?: string;
+  latencyMs?: number;
 }
 
 export function redactPiiLocally(raw: string): { redacted: string; tokens: RedactedVaultToken[] } {
@@ -137,6 +143,68 @@ export function evaluateCase(input: ClearanceInput): EvaluationResult {
   const llmOk = input.faultMode !== "llm_503";
   const quotesOk = input.faultMode !== "hallucinated_quote";
   const confidence = input.faultMode === "low_confidence" ? 0.54 : ceaps.length || reflux !== null ? 0.95 : 0.62;
+
+  return evaluateWithExtractedClinical(
+    input,
+    redacted,
+    tokens,
+    {
+      detected_language: input.country,
+      ceap_classes_detected: ceaps,
+      max_reflux_seconds: reflux,
+      max_vein_diameter_mm: diam,
+      anticoagulant_detected: Boolean(anticoag),
+      anticoagulant_medication_note: anticoag,
+      extraction_confidence: confidence,
+      verbatim_quotes_verified: quotesOk,
+      symptomaticOverride: symptomatic,
+      cosmeticOverride: cosmetic,
+    },
+    llmOk,
+    "preset_cached",
+    "deterministic-parity",
+    0
+  );
+}
+
+interface ClinicalFactsInput {
+  detected_language: CountryCode;
+  ceap_classes_detected: string[];
+  max_reflux_seconds: number | null;
+  max_vein_diameter_mm: number | null;
+  anticoagulant_detected: boolean;
+  anticoagulant_medication_note: string | null;
+  extraction_confidence: number;
+  verbatim_quotes_verified: boolean;
+  symptomaticOverride?: boolean;
+  cosmeticOverride?: boolean;
+}
+
+function evaluateWithExtractedClinical(
+  input: ClearanceInput,
+  redacted: string,
+  tokens: RedactedVaultToken[],
+  facts: ClinicalFactsInput,
+  llmOk: boolean,
+  provenance: ProvenanceMode,
+  modelUsed: string,
+  latencyMs: number
+): EvaluationResult {
+  const ceaps = facts.ceap_classes_detected.map((c) => c.toUpperCase());
+  const reflux = facts.max_reflux_seconds;
+  const diam = facts.max_vein_diameter_mm;
+  const anticoag = facts.anticoagulant_detected ? facts.anticoagulant_medication_note || "anticoagulant" : null;
+  const quotesOk = facts.verbatim_quotes_verified;
+  const confidence = facts.extraction_confidence;
+  const lower = redacted.toLowerCase();
+  const symptomatic =
+    facts.symptomaticOverride ??
+    (ceaps.some((c) => ["C2", "C3", "C4", "C4A", "C4B", "C5", "C6"].includes(c)) ||
+      /(?:smerter|oedeem|edema|tyngd|aching|pain|värk|kramper|swelling|vermoeid)/i.test(lower));
+  const cosmetic =
+    facts.cosmeticOverride ??
+    (ceaps.includes("C1") ||
+      /(?:karsprængninger|spider vein|microsclerotherapy|bezemrijsvaatjes|kärlspindlar|sprengte blodkar)/i.test(lower));
 
   const checks: RuleCheckItem[] = [
     {
@@ -381,5 +449,102 @@ export function evaluateCase(input: ClearanceInput): EvaluationResult {
     },
     stepsDeleted: 3,
     minutesSaved: 18,
+    provenance,
+    modelUsed,
+    latencyMs,
   };
+}
+
+function verifyQuotesInSource(redactedText: string, quotes: string[]): boolean {
+  if (!quotes.length) return false;
+  const normSrc = redactedText.replace(/\s+/g, " ").trim().toLowerCase();
+  return quotes.every((q) => {
+    const normQ = q.replace(/\s+/g, " ").trim().toLowerCase();
+    return normQ.length > 0 && normSrc.includes(normQ);
+  });
+}
+
+export async function evaluateCaseLive(input: ClearanceInput): Promise<EvaluationResult> {
+  const gatewayUrl = resolveGatewayUrl();
+  if (!gatewayUrl || input.faultMode !== "none") {
+    const fallback = evaluateCase(input);
+    return {
+      ...fallback,
+      provenance: "offline_fallback",
+      modelUsed: !gatewayUrl ? "deterministic-rules (gateway unconfigured)" : "deterministic-rules (fault simulation)",
+      latencyMs: 0,
+    };
+  }
+
+  const { redacted, tokens } = redactPiiLocally(input.rawText);
+  try {
+    const resp = await fetch(`${gatewayUrl}/v1/extract`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project_id: "nhg-veinclear",
+        context: { country: input.country },
+        redacted_text: redacted.slice(0, 3000),
+      }),
+    });
+
+    if (!resp.ok) {
+      throw new Error(`Gateway HTTP ${resp.status}`);
+    }
+
+    const json = (await resp.json()) as {
+      ok: boolean;
+      provenance: "live_gemini" | "edge_cache";
+      model: string;
+      latency_ms: number;
+      data: {
+        detected_language: CountryCode;
+        ceap_classes_detected: string[];
+        max_reflux_seconds: number | null;
+        max_vein_diameter_mm: number | null;
+        symptomatic_medical_indicators: string[];
+        cosmetic_only_segments: string[];
+        anticoagulant_detected: boolean;
+        anticoagulant_medication_note: string | null;
+        extraction_confidence: number;
+        verbatim_evidence_quotes: string[];
+      };
+    };
+    if (!json.ok || !json.data) throw new Error("Invalid gateway payload");
+
+    const quotesOk = verifyQuotesInSource(redacted, json.data.verbatim_evidence_quotes || []);
+    return evaluateWithExtractedClinical(
+      input,
+      redacted,
+      tokens,
+      {
+        detected_language: json.data.detected_language || input.country,
+        ceap_classes_detected: json.data.ceap_classes_detected || [],
+        max_reflux_seconds: json.data.max_reflux_seconds ?? null,
+        max_vein_diameter_mm: json.data.max_vein_diameter_mm ?? null,
+        anticoagulant_detected: Boolean(json.data.anticoagulant_detected),
+        anticoagulant_medication_note: json.data.anticoagulant_medication_note ?? null,
+        extraction_confidence: json.data.extraction_confidence ?? 0,
+        verbatim_quotes_verified: quotesOk,
+        symptomaticOverride:
+          (json.data.symptomatic_medical_indicators?.length || 0) > 0 ||
+          json.data.ceap_classes_detected?.some((c) => ["C2", "C3", "C4", "C4A", "C4B", "C5", "C6"].includes(c.toUpperCase())),
+        cosmeticOverride:
+          (json.data.cosmetic_only_segments?.length || 0) > 0 ||
+          json.data.ceap_classes_detected?.some((c) => c.toUpperCase() === "C1"),
+      },
+      true,
+      json.provenance,
+      json.model,
+      json.latency_ms
+    );
+  } catch {
+    const fallback = evaluateCase(input);
+    return {
+      ...fallback,
+      provenance: "offline_fallback",
+      modelUsed: "deterministic-rules (quota/network fallback)",
+      latencyMs: 0,
+    };
+  }
 }

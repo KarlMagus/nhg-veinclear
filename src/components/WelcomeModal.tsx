@@ -1,5 +1,5 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Activity, ArrowRight, CheckCircle2, Lock, ShieldCheck, Trash2, X } from "lucide-react";
+import { Activity, ArrowRight, Lock, ShieldCheck, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -72,13 +72,6 @@ export function WelcomeModal({ open, onStartTour, onSkip, srcParam }: WelcomeMod
                   Blood thinners, missing codes, or AI outages pause safely for clinic staff.
                 </p>
               </div>
-            </div>
-
-            <div className="rounded-xl border border-primary/30 bg-accent/50 p-3.5 text-xs text-foreground flex items-start gap-2.5">
-              <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" aria-hidden="true" />
-              <span>
-                <strong>Built for both non-technical &amp; technical reviewers:</strong> Follow the 4 quick pop-up prompts in plain English, or click <strong>Under the Hood</strong> anytime to inspect the real GDPR vault, JSON schema, and Python rules.
-              </span>
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">

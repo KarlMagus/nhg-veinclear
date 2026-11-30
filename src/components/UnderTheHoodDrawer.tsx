@@ -16,10 +16,15 @@ export function UnderTheHoodDrawer({ open, onOpenChange, result, rawText }: Unde
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent>
         <SheetHeader>
-          <Badge variant="outline" className="w-fit">Engineering Inspection Drawer</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="w-fit">System &amp; API Trace</Badge>
+            <Badge variant="secondary" className="w-fit">
+              {result.provenance || "preset_cached"} | {result.modelUsed || "deterministic-parity"} ({result.latencyMs ?? 0}ms)
+            </Badge>
+          </div>
           <SheetTitle>Under the Hood: GDPR Vault, Schema &amp; Rules</SheetTitle>
           <SheetDescription>
-            Live technical trace for engineering reviewers. Non-technical users never need to open this panel.
+            Live payload trace for the active clinical scenario: local GDPR redaction, response_schema extraction, and pure-Python billing rules.
           </SheetDescription>
         </SheetHeader>
 

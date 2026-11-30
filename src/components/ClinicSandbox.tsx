@@ -1,13 +1,33 @@
 import { useState } from "react";
-import { CheckCircle2, Code2, Play, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Code2, Loader2, Play, ShieldAlert, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CLINIC_STORIES, COUNTRY_META } from "@/data/clinic-stories";
-import { evaluateCase, type CountryCode, type EvaluationResult, type FaultMode } from "@/lib/veinclear-engine";
+import { resolveGatewayUrl } from "@/lib/gatewayConfig";
+import { evaluateCase, evaluateCaseLive, type CountryCode, type EvaluationResult, type FaultMode } from "@/lib/veinclear-engine";
 
 interface ClinicSandboxProps {
   onInspectResult: (result: EvaluationResult, rawText: string) => void;
+}
+
+function getProvenanceBadge(result: EvaluationResult): {
+  label: string;
+  variant: "success" | "outline" | "warning";
+} {
+  if (result.provenance === "live_gemini") {
+    return { label: `Live ${result.modelUsed || "Gemini 3.5"} · ${result.latencyMs ?? 0}ms`, variant: "success" };
+  }
+  if (result.provenance === "edge_cache") {
+    return { label: `Cached Verified Run · ${result.latencyMs ?? 0}ms`, variant: "success" };
+  }
+  if (result.provenance === "offline_fallback") {
+    return {
+      label: resolveGatewayUrl() ? "Quota Fallback · Deterministic Rules" : "Gateway Unset · Deterministic Rules",
+      variant: "warning",
+    };
+  }
+  return { label: "Instant Deterministic Rules · 0ms", variant: "outline" };
 }
 
 export function ClinicSandbox({ onInspectResult }: ClinicSandboxProps) {
@@ -21,6 +41,7 @@ export function ClinicSandbox({ onInspectResult }: ClinicSandboxProps) {
   const [journal, setJournal] = useState(preset.input.externalJournalAttached);
   const [faultMode, setFaultMode] = useState<FaultMode>("none");
   const [result, setResult] = useState<EvaluationResult>(() => evaluateCase(preset.input));
+  const [loadingLive, setLoadingLive] = useState(false);
 
   const selectStory = (id: string) => {
     const next = CLINIC_STORIES.find((s) => s.id === id) || CLINIC_STORIES[0];
@@ -34,18 +55,31 @@ export function ClinicSandbox({ onInspectResult }: ClinicSandboxProps) {
     setResult(evaluateCase(next.input));
   };
 
-  const runEvaluation = () => {
-    const out = evaluateCase({
-      ...preset.input,
-      rawText,
-      policyRef,
-      gpReferralAttached: gpRef,
-      amoAttached: amo,
-      externalJournalAttached: journal,
-      faultMode,
-    });
-    setResult(out);
+  const currentInput = {
+    ...preset.input,
+    rawText,
+    policyRef,
+    gpReferralAttached: gpRef,
+    amoAttached: amo,
+    externalJournalAttached: journal,
+    faultMode,
   };
+
+  const runEvaluation = () => {
+    setResult(evaluateCase(currentInput));
+  };
+
+  const runLiveEvaluation = async () => {
+    setLoadingLive(true);
+    try {
+      const out = await evaluateCaseLive(currentInput);
+      setResult(out);
+    } finally {
+      setLoadingLive(false);
+    }
+  };
+
+  const prov = getProvenanceBadge(result);
 
   return (
     <div className="grid gap-6 lg:grid-cols-12 items-start">
@@ -136,10 +170,20 @@ export function ClinicSandbox({ onInspectResult }: ClinicSandboxProps) {
             />
           </div>
 
-          <Button onClick={runEvaluation} className="w-full sm:w-auto">
-            <Play className="h-4 w-4" aria-hidden="true" />
-            Evaluate Clinic Case
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={runLiveEvaluation} disabled={loadingLive} className="w-full sm:w-auto">
+              {loadingLive ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              )}
+              {loadingLive ? "Running Live Gemini 3.5..." : "Evaluate with Live Gemini 3.5"}
+            </Button>
+            <Button variant="outline" onClick={runEvaluation} className="w-full sm:w-auto">
+              <Play className="h-4 w-4" aria-hidden="true" />
+              Run Local Rules Only
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -150,17 +194,20 @@ export function ClinicSandbox({ onInspectResult }: ClinicSandboxProps) {
               <CardTitle>{result.plainStatusTitle}</CardTitle>
               <CardDescription>{result.plainStatusSummary}</CardDescription>
             </div>
-            <Badge
-              variant={
-                result.status.startsWith("AUTO_CLEARED")
-                  ? "success"
-                  : result.status === "HITL_CLINICAL_OPS_REVIEW"
-                  ? "warning"
-                  : "danger"
-              }
-            >
-              {result.vaultTokens.length} Private IDs Redacted
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={prov.variant}>{prov.label}</Badge>
+              <Badge
+                variant={
+                  result.status.startsWith("AUTO_CLEARED")
+                    ? "success"
+                    : result.status === "HITL_CLINICAL_OPS_REVIEW"
+                    ? "warning"
+                    : "danger"
+                }
+              >
+                {result.vaultTokens.length} Private IDs Redacted
+              </Badge>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
