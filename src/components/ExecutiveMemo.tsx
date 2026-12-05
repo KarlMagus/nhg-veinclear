@@ -1,30 +1,39 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { isPortfolioMode, neutralizeNhg } from "@/lib/portfolioMode";
 
 export function ExecutiveMemo() {
+  const portfolioMode = isPortfolioMode();
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <Card>
         <CardHeader>
           <Badge variant="success" className="w-fit">1-Page Operational Hypothesis Memo</Badge>
           <CardTitle className="text-xl sm:text-2xl">
-            Scaling NHG Beyond 60 Clinics Without Linear Back-Office Headcount
+            {portfolioMode
+              ? "Scaling 5-Country Clinic Operations Without Linear Back-Office Headcount"
+              : "Scaling NHG Beyond 60 Clinics Without Linear Back-Office Headcount"}
           </CardTitle>
           <CardDescription>
-            Prepared for Thomas Lawaetz (Founder &amp; CEO) and Martin Haakansson (CPOO) | Author: Ishraq Ahmad
+            {portfolioMode
+              ? "Reference Operational Architecture for European Multi-Clinic Networks | Author: Ishraq Ahmad"
+              : "Prepared for Thomas Lawaetz (Founder & CEO) and Martin Haakansson (CPOO) | Author: Ishraq Ahmad"}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6 text-sm leading-relaxed text-foreground/90">
           <section className="space-y-2">
             <h4 className="font-bold text-primary">1. The Operational Observation</h4>
             <p>
-              Nordic Health Group already solved clinical scalability: minimally invasive EVLA and Duplex ultrasound pathways run consistently across 60+ clinics and 55,000+ procedures. The operational drag compounds between the <strong>initial diagnostic scan</strong> and <strong>insurer-cleared surgery booking</strong>, because every expansion market introduces distinct payer and documentation rules.
+              {neutralizeNhg(
+                "Nordic Health Group already solved clinical scalability: minimally invasive EVLA and Duplex ultrasound pathways run consistently across 60+ clinics and 55,000+ procedures. The operational drag compounds between the initial diagnostic scan and insurer-cleared surgery booking, because every expansion market introduces distinct payer and documentation rules.",
+                portfolioMode
+              )}
             </p>
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full text-left text-xs">
                 <thead className="bg-muted text-muted-foreground">
                   <tr>
-                    <th className="p-3 font-bold">NHG Clinic Brand</th>
+                    <th className="p-3 font-bold">{portfolioMode ? "Regional Clinic Market" : "NHG Clinic Brand"}</th>
                     <th className="p-3 font-bold">Pre-Op Funding Gate</th>
                     <th className="p-3 font-bold">Operational Risk</th>
                   </tr>
@@ -91,6 +100,24 @@ export function ExecutiveMemo() {
                 <div className="text-xs text-muted-foreground">Week 1-4 Target</div>
                 <div className="text-xl font-bold">18 min</div>
                 <div className="text-xs text-muted-foreground">Admin time saved per case</div>
+              </div>
+            </div>
+          </section>
+
+          <section className="space-y-2 border-t border-border pt-4">
+            <h4 className="font-bold text-primary">4. Client Co-Build &amp; Platform Production Handover</h4>
+            <div className="grid gap-3 sm:grid-cols-2 text-xs">
+              <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-1">
+                <div className="font-bold">Clinic Team Enablement (Demonstrate -&gt; Co-Build -&gt; Own)</div>
+                <p className="text-muted-foreground">
+                  Regional coordinators update country payer thresholds, medication hold lists, and redaction rules in structured config paired with live team walkthroughs.
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-1">
+                <div className="font-bold">Platform Engineering Production Spec</div>
+                <p className="text-muted-foreground">
+                  Data &amp; Platform Engineers harden EHR/ZorgDomein adapters, clinic-scoped Entra ID RBAC, encrypted audit tables, and automated 25-case CI regression checks.
+                </p>
               </div>
             </div>
           </section>

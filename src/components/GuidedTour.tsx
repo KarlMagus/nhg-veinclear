@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Switch } from "@/components/ui/switch";
 import { CLINIC_STORIES, COUNTRY_META } from "@/data/clinic-stories";
 import { evaluateCase, type CountryCode, type EvaluationResult } from "@/lib/veinclear-engine";
+import { isPortfolioMode, neutralizeNhg } from "@/lib/portfolioMode";
 
 interface GuidedTourProps {
   guideActive: boolean;
@@ -84,6 +85,7 @@ export function GuidedTour({
   onOpenSandbox,
   onOpenMemo,
 }: GuidedTourProps) {
+  const portfolioMode = isPortfolioMode();
   const [step, setStep] = useState(0);
   const [showRedesigned, setShowRedesigned] = useState(true);
   const [interactedSteps, setInteractedSteps] = useState<Record<number, boolean>>({});
@@ -141,7 +143,7 @@ export function GuidedTour({
       : "";
 
   return (
-    <div className={`space-y-6 ${guideActive ? "pb-44 sm:pb-32" : ""}`}>
+    <div className="space-y-6">
       {/* Clean Progress Stepper (single Under the Hood button lives in top bar) */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
@@ -170,6 +172,20 @@ export function GuidedTour({
         </span>
       </div>
 
+      {/* Inline Non-Occluding Guide */}
+      <TourCoachmark
+        visible={guideActive}
+        stepData={COACHMARK_STEPS[step]}
+        interacted={Boolean(interactedSteps[step])}
+        totalSteps={COACHMARK_STEPS.length}
+        onPrev={() => setStep((s) => Math.max(0, s - 1))}
+        onNext={() => {
+          if (step < 3) setStep((s) => s + 1);
+          else onOpenSandbox();
+        }}
+        onClose={onCloseGuide}
+      />
+
       {/* SCENE 1: RETHINK THE PROCESS */}
       {step === 0 && (
         <Card>
@@ -181,7 +197,10 @@ export function GuidedTour({
                   Rethink the clinic workflow before adding AI
                 </CardTitle>
                 <CardDescription className="max-w-2xl">
-                  NHG already standardized minimally invasive vein surgery across 60+ clinics. The hidden bottleneck sits between the ultrasound scan and surgery booking, where 5 countries have 5 different insurance rules. Toggle the switch to see which manual handoffs disappear.
+                  {neutralizeNhg(
+                    "NHG already standardized minimally invasive vein surgery across 60+ clinics. The hidden bottleneck sits between the ultrasound scan and surgery booking, where 5 countries have 5 different insurance rules. Toggle the switch to see which manual handoffs disappear.",
+                    portfolioMode
+                  )}
                 </CardDescription>
               </div>
               <div
@@ -593,20 +612,6 @@ export function GuidedTour({
           </Button>
         )}
       </div>
-
-      {/* Floating Interactive Coachmark Popup */}
-      <TourCoachmark
-        visible={guideActive}
-        stepData={COACHMARK_STEPS[step]}
-        interacted={Boolean(interactedSteps[step])}
-        totalSteps={COACHMARK_STEPS.length}
-        onPrev={() => setStep((s) => Math.max(0, s - 1))}
-        onNext={() => {
-          if (step < 3) setStep((s) => s + 1);
-          else onOpenSandbox();
-        }}
-        onClose={onCloseGuide}
-      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, Code2, Compass, FileText, HelpCircle, Sliders } from "lucide-react";
 import { ClinicSandbox } from "@/components/ClinicSandbox";
 import { ExecutiveMemo } from "@/components/ExecutiveMemo";
@@ -11,8 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CLINIC_STORIES } from "@/data/clinic-stories";
 import { evaluateCase, type EvaluationResult } from "@/lib/veinclear-engine";
+import { isPortfolioMode } from "@/lib/portfolioMode";
 
 export function App() {
+  const portfolioMode = isPortfolioMode();
   const [activeTab, setActiveTab] = useState("tour");
   const [welcomeOpen, setWelcomeOpen] = useState(true);
   const [guideActive, setGuideActive] = useState(false);
@@ -21,6 +23,12 @@ export function App() {
     result: evaluateCase(CLINIC_STORIES[0].input),
     rawText: CLINIC_STORIES[0].input.rawText,
   }));
+
+  useEffect(() => {
+    if (portfolioMode) {
+      document.title = "Multi-Country Clinical Intake & Insurance Clearance";
+    }
+  }, [portfolioMode]);
 
   const srcParam = new URLSearchParams(window.location.search).get("src") || "direct";
 
@@ -44,11 +52,15 @@ export function App() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-sm sm:text-base font-bold tracking-tight">NHG VeinClear</h1>
+                <h1 className="text-sm sm:text-base font-bold tracking-tight">
+                  {portfolioMode ? "Multi-Country Clinical Intake & Insurance Clearance" : "NHG VeinClear"}
+                </h1>
                 <Badge variant="success" className="hidden sm:inline-flex">No Login | 60s Walkthrough</Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                5-Country Clinic Clearance Engine | Built for Nordic Health Group by Ishraq Ahmad
+                {portfolioMode
+                  ? "5-Country Clinic Clearance Engine (NL / DK / UK / SE / NO) | Built by Ishraq Ahmad"
+                  : "5-Country Clinic Clearance Engine | Built for Nordic Health Group by Ishraq Ahmad"}
               </p>
             </div>
           </div>

@@ -2,6 +2,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Activity, ArrowRight, Lock, ShieldCheck, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { isPortfolioMode } from "@/lib/portfolioMode";
 
 interface WelcomeModalProps {
   open: boolean;
@@ -11,12 +12,14 @@ interface WelcomeModalProps {
 }
 
 export function WelcomeModal({ open, onStartTour, onSkip, srcParam }: WelcomeModalProps) {
-  const greeting =
-    srcParam === "tl"
-      ? "Welcome, Thomas"
-      : srcParam === "mh"
-      ? "Welcome, Martin"
-      : "Welcome, Nordic Health Group Team";
+  const portfolioMode = isPortfolioMode();
+  const greeting = portfolioMode
+    ? "Reference Architecture · 5-Country Clinic Clearance"
+    : srcParam === "tl"
+    ? "Welcome, Thomas"
+    : srcParam === "mh"
+    ? "Welcome, Martin"
+    : "Welcome, Nordic Health Group Team";
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(isOpen) => !isOpen && onSkip()}>
@@ -38,16 +41,29 @@ export function WelcomeModal({ open, onStartTour, onSkip, srcParam }: WelcomeMod
                 <Activity className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <Badge variant="success">{greeting} | Interactive Prototype</Badge>
+                <Badge variant="success">{greeting} | Interactive Demo</Badge>
                 <DialogPrimitive.Title className="mt-1 text-xl sm:text-2xl font-bold tracking-tight">
-                  Why I Built This Before Applying to NHG
+                  {portfolioMode
+                    ? "Multi-Country Clinical Intake & Insurance Clearance"
+                    : "Why I Built This Before Applying to NHG"}
                 </DialogPrimitive.Title>
               </div>
             </div>
 
             <DialogPrimitive.Description className="text-sm leading-relaxed text-muted-foreground">
-              Hi, I&apos;m <strong className="text-foreground">Ishraq Ahmad</strong>, applying for{" "}
-              <strong className="text-foreground">AI-native Systems Builder</strong>. NHG already standardized vein procedures across 60+ clinics, but between the ultrasound scan and surgery booking, Denmark, the Netherlands, the UK, Sweden, and Norway all enforce different insurer rules. Instead of sending a slide deck or recorded video, this 60-second interactive walkthrough shows how I would redesign and build that workflow.
+              {portfolioMode ? (
+                <>
+                  Built by <strong className="text-foreground">Ishraq Ahmad</strong>. Between an ultrasound scan and
+                  surgery booking across 60+ European clinics, Denmark, the Netherlands, the UK, Sweden, and Norway
+                  each enforce distinct insurer rules. In 60 seconds, inspect how automated PII masking, multilingual
+                  clinical extraction, and auditable country billing rules clear bookings without back-office lag.
+                </>
+              ) : (
+                <>
+                  Hi, I&apos;m <strong className="text-foreground">Ishraq Ahmad</strong>, applying for{" "}
+                  <strong className="text-foreground">AI-native Systems Builder</strong>. NHG already standardized vein procedures across 60+ clinics, but between the ultrasound scan and surgery booking, Denmark, the Netherlands, the UK, Sweden, and Norway all enforce different insurer rules. Instead of sending a slide deck or recorded video, this 60-second interactive walkthrough shows how I would redesign and build that workflow.
+                </>
+              )}
             </DialogPrimitive.Description>
 
             <div className="grid gap-3 sm:grid-cols-3">
